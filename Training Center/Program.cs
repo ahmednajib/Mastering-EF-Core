@@ -2,6 +2,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using TrainingCenter.Data;
+using TrainingCenter.Entities;
 
 
 // Configuration setup
@@ -64,20 +65,364 @@ Console.WriteLine();
 //ShowStudentsPerStatusHaving(context);
 
 // very important for joining entities and loading related data
-CompareIncludeApproaches(context);
+//CompareIncludeApproaches(context);
 
 // using Include() and ThenInclude() to load related data in multiple levels
-ShowStudentsWithEnrollmentsAndCourses(context);
+//ShowStudentsWithEnrollmentsAndCourses(context);
 
 // using Inner Join() to combine data from Courses and Instructors
-ShowCourseReport(context);
+//ShowCourseReport(context);
 
 // using Left Join to show students with or without profiles
-ShowStudentsWithProfiles(context);
+//ShowStudentsWithProfiles(context);
 
 // using SelectMany() to flatten Students -> Enrollments
-ShowStudentEnrollments(context);
+//ShowStudentEnrollments(context);
 
+// using subquery to show courses priced above the average course price
+//ShowExpensiveCourses(context);
+
+// Comparing bad vs good pagination using Skip() and Take()
+//ComparePagination(context);
+
+// Comparing bad vs good update approaches in EF Core
+//UpdateStudent(context);
+
+// Demonstrating INSERT and DELETE operations in EF Core
+int newStudentId = InsertStudent(context); PrintSeparator();
+DeleteStudent(context, newStudentId);
+
+/// <summary>
+/// Inserts a new student and returns the generated StudentId.
+/// </summary>
+static int InsertStudent(AppDbContext context)
+{
+    Console.WriteLine("INSERT EXAMPLE");
+    Console.WriteLine("--------------");
+    Console.WriteLine();
+
+    // Create a new Student entity in memory
+    var newStudent = new Student
+    {
+        FirstName = "Ali",
+        LastName = "Hassan",
+        Email = "ali.hassan@example.com",
+        Status = "Active",
+        RegisteredAt = DateTime.Now
+    };
+
+    // Add() tells EF Core to track this entity as Added
+    context.Students.Add(newStudent);
+
+    Console.WriteLine("Student added to Change Tracker as Added.");
+    Console.WriteLine("INSERT does not support ToQueryString().");
+    Console.WriteLine("Runtime logging will show the actual executed INSERT SQL.");
+    Console.WriteLine();
+
+    // Execute INSERT
+    int affectedRows = context.SaveChanges();
+
+    Console.WriteLine($"Affected Rows       : {affectedRows}");
+    Console.WriteLine($"Generated Student ID: {newStudent.StudentId}");
+    Console.WriteLine("Student inserted successfully.");
+    Console.WriteLine();
+
+    return newStudent.StudentId;
+}
+
+/// <summary>
+/// Deletes a student by StudentId.
+/// </summary>
+static void DeleteStudent(AppDbContext context, int studentId)
+{
+    Console.WriteLine("DELETE EXAMPLE");
+    Console.WriteLine("--------------");
+    Console.WriteLine();
+
+    // Build query first
+    var query =
+        context.Students
+               .Where(s => s.StudentId == studentId);
+
+    // Preview SELECT SQL before execution
+    PreviewSQLUsingToQueryString(query.ToQueryString());
+
+    // Execute query
+    // ToQueryString previews query shape,
+    // runtime logging shows actual executed SQL for FirstOrDefault().
+    var student = query.FirstOrDefault();
+
+    if (student == null)
+    {
+        Console.WriteLine($"No student found with ID = {studentId}");
+        return;
+    }
+
+    Console.WriteLine(
+        $"Deleting Student: {student.FirstName} {student.LastName} (ID = {student.StudentId})");
+
+    // Remove() tells EF Core to track this entity as Deleted
+    context.Students.Remove(student);
+
+    Console.WriteLine();
+    Console.WriteLine("Student marked as Deleted in Change Tracker.");
+    Console.WriteLine("DELETE does not support ToQueryString().");
+    Console.WriteLine("Runtime logging will show the actual executed DELETE SQL.");
+    Console.WriteLine();
+
+    // Execute DELETE
+    int affectedRows = context.SaveChanges();
+
+    Console.WriteLine($"Affected Rows: {affectedRows}");
+    Console.WriteLine("Student deleted successfully.");
+    Console.WriteLine();
+}
+
+/// <summary>
+/// Demonstrates bad and good update approaches in EF Core.
+/// </summary>
+static void UpdateStudent(AppDbContext context)
+{
+    ShowBadUpdateUsingAsNoTracking(context);
+
+    PrintSeparator();
+
+    ShowGoodUpdateUsingTrackedEntity(context);
+}
+
+/// <summary>
+/// Demonstrates why AsNoTracking() should not be used when you want EF Core to track updates.
+/// </summary>
+static void ShowBadUpdateUsingAsNoTracking(AppDbContext context)
+{
+    Console.WriteLine("BAD APPROACH - Update Using AsNoTracking()");
+    Console.WriteLine("------------------------------------------");
+    Console.WriteLine();
+
+    // Build query first
+    var badQuery =
+        context.Students
+               .AsNoTracking()
+               .Where(s => s.StudentId == 1);
+
+    // Preview SQL before execution
+    PreviewSQLUsingToQueryString(badQuery.ToQueryString());
+
+    // Execute query
+    // ToQueryString previews query shape,
+    // runtime logging shows actual executed SQL for FirstOrDefault().
+    var badStudent = badQuery.FirstOrDefault();
+
+    if (badStudent == null)
+    {
+        Console.WriteLine("Student not found.");
+        return;
+    }
+
+    Console.WriteLine($"Original Name: {badStudent.FirstName}");
+
+    // Modify property in memory only
+    badStudent.FirstName = "UpdatedName";
+
+    Console.WriteLine($"Changed Name In Memory: {badStudent.FirstName}");
+
+    // SaveChanges() will not update this entity because it is not tracked
+    int affectedRows = context.SaveChanges();
+
+    Console.WriteLine();
+    Console.WriteLine($"Affected Rows: {affectedRows}");
+    Console.WriteLine("Nothing was updated because the entity was loaded using AsNoTracking().");
+    Console.WriteLine();
+}
+
+/// <summary>
+/// Demonstrates the correct update approach using a tracked entity.
+/// </summary>
+static void ShowGoodUpdateUsingTrackedEntity(AppDbContext context)
+{
+    Console.WriteLine("GOOD APPROACH - Update Using Tracked Entity");
+    Console.WriteLine("-------------------------------------------");
+    Console.WriteLine();
+
+    // Build query first
+    var goodQuery =
+        context.Students
+               .Where(s => s.StudentId == 1);
+
+    // Preview SQL before execution
+    PreviewSQLUsingToQueryString(goodQuery.ToQueryString());
+
+    // Execute query
+    // ToQueryString previews query shape,
+    // runtime logging shows actual executed SQL for FirstOrDefault().
+    var student = goodQuery.FirstOrDefault();
+
+    if (student == null)
+    {
+        Console.WriteLine("Student not found.");
+        return;
+    }
+
+    Console.WriteLine($"Before Update: {student.FirstName}");
+
+    // Modify property while entity is tracked by EF Core
+    student.FirstName = "Ali Updated";
+    student.LastName = "Updated";
+
+    Console.WriteLine($"After Change In Memory: {student.FirstName}");
+
+    // Save changes
+    // Runtime logging shows the actual executed UPDATE SQL.
+    int affectedRows = context.SaveChanges();
+
+    Console.WriteLine();
+    Console.WriteLine($"Affected Rows: {affectedRows}");
+    Console.WriteLine("Changes saved to database.");
+    Console.WriteLine();
+}
+
+/// <summary>
+/// Demonstrates bad vs good pagination using Skip() and Take().
+/// </summary>
+static void ComparePagination(AppDbContext context)
+{
+    int pageNumber = 2;
+    int pageSize = 5;
+
+    ShowBadPaginationApproach(context, pageNumber, pageSize);
+
+    PrintSeparator();
+
+    ShowGoodPaginationApproach(context, pageNumber, pageSize);
+}
+
+/// <summary>
+/// Demonstrates bad pagination by loading all rows first,
+/// then applying pagination in memory.
+/// </summary>
+static void ShowBadPaginationApproach(AppDbContext context, int pageNumber, int pageSize)
+{
+    Console.WriteLine("BAD APPROACH - Load Everything, Then Paginate");
+    Console.WriteLine("--------------------------------------------");
+    Console.WriteLine();
+
+    // Build query first
+    var badQuery =
+        context.Students;
+
+    // Preview SQL query shape
+    PreviewSQLUsingToQueryString(badQuery.ToQueryString());
+
+    // Execute query and load ALL students into memory
+    var allStudents = badQuery.ToList();
+
+    Console.WriteLine($"Total Loaded Rows: {allStudents.Count}");
+    Console.WriteLine("All rows were loaded into memory.");
+    Console.WriteLine();
+
+    // Pagination happens in memory here, not in SQL Server
+    var badPage =
+        allStudents
+            .OrderBy(s => s.StudentId)
+            .Skip((pageNumber - 1) * pageSize)
+            .Take(pageSize)
+            .ToList();
+
+    Console.WriteLine($"Page {pageNumber} Results - BAD:");
+    Console.WriteLine("--------------------------");
+
+    Console.WriteLine();
+    foreach (var student in badPage)
+    {
+        Console.WriteLine(
+            $"{student.StudentId} - {student.FirstName} {student.LastName}");
+    }
+
+    Console.WriteLine();
+    Console.WriteLine(
+        "Only a few records are displayed, but the entire table was loaded first.");
+    Console.WriteLine();
+}
+
+/// <summary>
+/// Demonstrates good pagination by applying OrderBy(), Skip(),
+/// and Take() directly in the database query.
+/// </summary>
+static void ShowGoodPaginationApproach(AppDbContext context, int pageNumber, int pageSize)
+{
+    Console.WriteLine("GOOD APPROACH - Paginate In The Database");
+    Console.WriteLine("----------------------------------------");
+    Console.WriteLine();
+
+    // Build query first
+    var goodQuery =
+        context.Students
+               .OrderBy(s => s.StudentId)
+               .Skip((pageNumber - 1) * pageSize)
+               .Take(pageSize);
+
+    // Preview SQL query shape
+    PreviewSQLUsingToQueryString(goodQuery.ToQueryString());
+
+    // Execute query and load ONLY the required page
+    var goodPage = goodQuery.ToList();
+
+    Console.WriteLine($"Page {pageNumber} Results - GOOD:");
+    Console.WriteLine("---------------------------");
+
+    Console.WriteLine();
+    foreach (var student in goodPage)
+    {
+        Console.WriteLine(
+            $"{student.StudentId} - {student.FirstName} {student.LastName}");
+    }
+
+    Console.WriteLine();
+    Console.WriteLine($"Loaded Rows: {goodPage.Count}");
+    Console.WriteLine("Only the required page rows were loaded from the database.");
+    Console.WriteLine();
+}
+
+/// <summary>
+/// Shows courses priced above the average course price using a subquery.
+/// </summary>
+static void ShowExpensiveCourses(AppDbContext context)
+{
+    Console.WriteLine("Courses Priced Above Average");
+    Console.WriteLine("----------------------------");
+    Console.WriteLine();
+
+    // Build query first
+    var query =
+        context.Courses
+               .Where(c =>
+                   c.Price >
+                   context.Courses.Average(x => x.Price))
+               .OrderBy(c => c.Price);
+
+    // Preview SQL before execution
+    PreviewSQLUsingToQueryString(query.ToQueryString());
+
+    // Execute query
+    // ToQueryString previews query shape,
+    // runtime logging shows actual executed SQL for Average().
+    var courses = query.ToList();
+
+    // Print readable output
+    Console.WriteLine("\nExpensive Courses:");
+    Console.WriteLine("------------------");
+
+
+    Console.WriteLine();
+    foreach (var course in courses)
+    {
+        Console.WriteLine(
+            $"{course.Code} - {course.Title} - {course.Price}");
+    }
+
+    Console.WriteLine();
+    Console.WriteLine($"Total Courses: {courses.Count}");
+}
 
 /// <summary>
 /// Shows student enrollments by flattening Students -> Enrollments using SelectMany().
@@ -584,11 +929,11 @@ static void ShowStudentsPerStatusHaving(AppDbContext context)
                    TotalStudents = g.Count()
                })
                .OrderBy(x => x.Status);
-/*
-    ✅ General rule:
-    ✔️ Where before "GroupBy"  → Convert to [Where]
-    ✔️ Where after "GroupBy"  → mostly Convert to [Having]
-*/
+    /*
+        ✅ General rule:
+        ✔️ Where before "GroupBy"  → Convert to [Where]
+        ✔️ Where after "GroupBy"  → mostly Convert to [Having]
+    */
 
     // Preview SQL before execution
     PreviewSQLUsingToQueryString(
